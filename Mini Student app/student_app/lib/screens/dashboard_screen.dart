@@ -8,6 +8,8 @@ import '../utils/app_theme.dart';
 import 'login_screen.dart';
 import 'registration_screen.dart';
 import 'student_detail_screen.dart';
+import 'reports_screen.dart';
+import '../services/network_service.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -24,7 +26,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<Student> _students = [];
   List<Student> _filtered = [];
   bool _isLoading = true;
-  String _searchQuery = '';
   int _currentIndex = 0; // Bottom nav index
 
   @override
@@ -51,7 +52,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _onSearch(String query) {
     setState(() {
-      _searchQuery = query;
       _filtered = _students
           .where((s) =>
               s.name.toLowerCase().contains(query.toLowerCase()) ||
@@ -65,8 +65,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Logout'),
         content: const Text('Are you sure you want to log out?'),
         actions: [
@@ -97,30 +96,71 @@ class _DashboardScreenState extends State<DashboardScreen> {
         automaticallyImplyLeading: false,
         actions: [
           IconButton(
+            icon: const Icon(Icons.sync_rounded),
+            tooltip: 'Sync Remote',
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              final confirm = await showDialog<bool>(
+                context: context,
+                builder: (_) => AlertDialog(
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
+                  title: const Text('Sync Remote Data'),
+                  content: const Text(
+                      'This will fetch demo student data from a public API and add any new entries into the local database. Continue?'),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(context, false),
+                        child: const Text('Cancel')),
+                    ElevatedButton(
+                        onPressed: () => Navigator.pop(context, true),
+                        child: const Text('Sync')),
+                  ],
+                ),
+              );
+              if (confirm != true) return;
+
+              setState(() => _isLoading = true);
+              final result = await NetworkService().syncRemoteStudentsToLocal();
+              await _loadStudents();
+              setState(() => _isLoading = false);
+              if (!mounted) return;
+              final msg = result['success'] == true
+                  ? 'Sync complete: added ${result['added']} students'
+                  : 'Sync failed: ${result['message']}';
+              messenger.showSnackBar(SnackBar(content: Text(msg)));
+            },
+          ),
+          IconButton(
               icon: const Icon(Icons.logout_rounded),
               tooltip: 'Logout',
               onPressed: _logout),
         ],
       ),
-      body: IndexedStack(
-        index: _currentIndex,
-        children: [
-          _HomeTab(
-            students: _students,
-            filtered: _filtered,
-            isLoading: _isLoading,
-            searchController: _searchController,
-            onSearch: _onSearch,
-            onRefresh: _loadStudents,
+      body: SafeArea(
+        child: SizedBox.expand(
+          child: IndexedStack(
+            index: _currentIndex,
+            children: [
+              _HomeTab(
+                students: _students,
+                filtered: _filtered,
+                isLoading: _isLoading,
+                searchController: _searchController,
+                onSearch: _onSearch,
+                onRefresh: _loadStudents,
+              ),
+              _StudentsListTab(
+                students: _filtered,
+                isLoading: _isLoading,
+                searchController: _searchController,
+                onSearch: _onSearch,
+                onRefresh: _loadStudents,
+              ),
+              const ReportsScreen(),
+            ],
           ),
-          _StudentsListTab(
-            students: _filtered,
-            isLoading: _isLoading,
-            searchController: _searchController,
-            onSearch: _onSearch,
-            onRefresh: _loadStudents,
-          ),
-        ],
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _currentIndex,
@@ -135,6 +175,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
             icon: Icon(Icons.people_outline_rounded),
             selectedIcon: Icon(Icons.people_rounded),
             label: 'Students',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.bar_chart_outlined),
+            selectedIcon: Icon(Icons.bar_chart),
+            label: 'Reports',
           ),
         ],
       ),
@@ -189,27 +234,41 @@ class _HomeTab extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Stats row
-            Row(
-              children: [
-                Expanded(
-                  child: _StatCard(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final cards = [
+                  _StatCard(
                     label: 'Total Students',
                     value: students.length.toString(),
                     icon: Icons.people_rounded,
                     color: AppTheme.primary,
                   ),
-                ),
-                const HGap(12),
-                Expanded(
-                  child: _StatCard(
+                  _StatCard(
                     label: 'Courses',
                     value: courseCounts.keys.length.toString(),
                     icon: Icons.book_rounded,
                     color: AppTheme.accent,
                   ),
-                ),
-              ],
+                ];
+
+                if (constraints.maxWidth < 360) {
+                  return Column(
+                    children: [
+                      cards[0],
+                      const VGap(12),
+                      cards[1],
+                    ],
+                  );
+                }
+
+                return Row(
+                  children: [
+                    Expanded(child: cards[0]),
+                    const HGap(12),
+                    Expanded(child: cards[1]),
+                  ],
+                );
+              },
             ),
             const VGap(24),
 
@@ -290,7 +349,7 @@ class _StudentsListTab extends StatelessWidget {
           ),
         ),
         Expanded(
-                child: isLoading
+          child: isLoading
               ? const Center(child: CircularProgressIndicator())
               : students.isEmpty
                   ? _EmptyState(onAdd: () async {
@@ -348,18 +407,24 @@ class _StatCard extends StatelessWidget {
               child: Icon(icon, color: color, size: 26),
             ),
             const HGap(12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(value,
-                    style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                        color: color)),
-                Text(label,
-                    style: const TextStyle(
-                        fontSize: 12, color: AppTheme.textSecondary)),
-              ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                          color: color)),
+                  Text(label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 12, color: AppTheme.textSecondary)),
+                ],
+              ),
             ),
           ],
         ),
@@ -378,17 +443,14 @@ class _StudentCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       child: ListTile(
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         leading: CircleAvatar(
           backgroundColor: AppTheme.primary,
           radius: 24,
           child: Text(
             student.name.isNotEmpty ? student.name[0].toUpperCase() : '?',
             style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: 18),
+                color: Colors.white, fontWeight: FontWeight.w700, fontSize: 18),
           ),
         ),
         title: Text(
@@ -403,13 +465,12 @@ class _StudentCard extends StatelessWidget {
                 style: const TextStyle(color: AppTheme.textSecondary)),
             const VGap(2),
             Text(student.course,
-                style:
-                    const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                style: const TextStyle(
+                    fontSize: 12, color: AppTheme.textSecondary)),
           ],
         ),
         trailing: Container(
-          padding:
-              const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
             color: AppTheme.accent.withOpacity(0.1),
             borderRadius: BorderRadius.circular(20),
@@ -447,8 +508,7 @@ class _EmptyState extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(Icons.people_outline_rounded,
-                size: 80,
-                color: AppTheme.textSecondary.withOpacity(0.4)),
+                size: 80, color: AppTheme.textSecondary.withOpacity(0.4)),
             const VGap(16),
             const Text(
               'No students yet',

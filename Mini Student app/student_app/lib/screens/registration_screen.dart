@@ -177,9 +177,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                 controller: _courseController,
                 label: 'Course / Programme',
                 icon: Icons.book_outlined,
-                validator: (v) => v == null || v.trim().isEmpty
-                    ? 'Course is required'
-                    : null,
+                validator: (v) =>
+                    v == null || v.trim().isEmpty ? 'Course is required' : null,
               ),
               const VGap(16),
 
@@ -191,26 +190,28 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                   prefixIcon: Icon(Icons.calendar_today_outlined),
                 ),
                 items: _years
-                    .map((y) =>
-                        DropdownMenuItem(value: y, child: Text(y)))
+                    .map((y) => DropdownMenuItem(value: y, child: Text(y)))
                     .toList(),
                 onChanged: (v) => setState(() => _selectedYear = v!),
               ),
               const VGap(32),
 
               // Save button
-              ElevatedButton.icon(
-                onPressed: _isLoading ? null : _saveStudent,
-                icon: _isLoading
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2.5, color: Colors.white),
-                      )
-                    : const Icon(Icons.save_rounded),
-                label:
-                    Text(_isEditMode ? 'Update Student' : 'Register Student'),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _isLoading ? null : _saveStudent,
+                  icon: _isLoading
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2.5, color: Colors.white),
+                        )
+                      : const Icon(Icons.save_rounded),
+                  label:
+                      Text(_isEditMode ? 'Update Student' : 'Register Student'),
+                ),
               ),
               const VGap(12),
 

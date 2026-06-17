@@ -77,6 +77,9 @@ flutter run
 | Pull-to-refresh               | ✅  |
 | Form validation               | ✅  |
 
+| Networking / API sync         | ✅  |
+| Reports Screen                | ✅  |
+
 ---
 
 ## 📦 Dependencies
@@ -85,6 +88,7 @@ flutter run
 sqflite: ^2.3.0           # SQLite database
 path: ^1.8.3              # File path helper
 shared_preferences: ^2.2.2 # Persistent login session
+http: ^0.14.0             # Simple HTTP client for API consumption
 ```
 
 ---

@@ -28,13 +28,34 @@ class DatabaseService {
       path,
       version: 1,
       onCreate: _createTables,
+      onOpen: (db) async {
+        await _createUserTable(db);
+        await _createStudentTable(db);
+      },
     );
   }
 
   // Create tables on first launch
   Future<void> _createTables(Database db, int version) async {
+    await _createUserTable(db);
+    await _createStudentTable(db);
+  }
+
+  Future<void> _createUserTable(Database db) async {
     await db.execute('''
-      CREATE TABLE students (
+      CREATE TABLE IF NOT EXISTS users (
+        id        INTEGER PRIMARY KEY AUTOINCREMENT,
+        email     TEXT    NOT NULL UNIQUE,
+        password  TEXT    NOT NULL,
+        fullName  TEXT    NOT NULL,
+        createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    ''');
+  }
+
+  Future<void> _createStudentTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS students (
         id        INTEGER PRIMARY KEY AUTOINCREMENT,
         name      TEXT    NOT NULL,
         email     TEXT    NOT NULL UNIQUE,
@@ -105,6 +126,52 @@ class DatabaseService {
     final db = await database;
     final result = await db.rawQuery('SELECT COUNT(*) as count FROM students');
     return Sqflite.firstIntValue(result) ?? 0;
+  }
+
+  // ── USER CRUD OPERATIONS ─────────────────────────────────────────
+
+  /// REGISTER a new user account
+  Future<int> registerUser(
+      String email, String password, String fullName) async {
+    final db = await database;
+    return await db.insert(
+      'users',
+      {
+        'email': email.trim(),
+        'password': password, // In production, hash this!
+        'fullName': fullName.trim(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.abort,
+    );
+  }
+
+  /// GET user by email (for login)
+  Future<Map<String, dynamic>?> getUserByEmail(String email) async {
+    final db = await database;
+    final result = await db.query(
+      'users',
+      where: 'email = ?',
+      whereArgs: [email.trim()],
+    );
+    return result.isNotEmpty ? result.first : null;
+  }
+
+  /// CHECK if email exists
+  Future<bool> emailExists(String email) async {
+    final user = await getUserByEmail(email);
+    return user != null;
+  }
+
+  /// GET all users (for admin purposes)
+  Future<List<Map<String, dynamic>>> getAllUsers() async {
+    final db = await database;
+    return await db.query('users', orderBy: 'fullName ASC');
+  }
+
+  /// DELETE a user account
+  Future<int> deleteUser(int userId) async {
+    final db = await database;
+    return await db.delete('users', where: 'id = ?', whereArgs: [userId]);
   }
 
   /// Close the database
